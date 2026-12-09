@@ -9,6 +9,11 @@ Prerequisites:
 
 - [Nextflow](https://www.nextflow.io/docs/latest/install.html) 26.04 or
   newer. v0.2.0 uses Nextflow's strict syntax and may not run on older versions.
+  We recommend 26.11.0-edge or later, which fixes a bug where `nextflow clean`
+  could break caching for restarted tasks (see
+  [Cleaning up old runs](cleaning-data.md)). The pipeline is tested with 26.04
+  onwards. To use a specific version, set it before launching, for example
+  `export NXF_VER=26.11.0-edge`; Nextflow downloads it on first use.
 - `conda` (or `mamba`) on your `PATH`. If you can't use Conda on your HPC,
   see [I cannot use Conda](#i-cannot-use-conda) below.
 - For large datasets, access to GPUs for segmentation and deconvolution.
@@ -112,7 +117,9 @@ The pipeline comes with three profiles:
 | `lsf` | IBM LSF | Retries failed tasks twice, then stops the run after running tasks finish. |
 | `lsf_ignore_errors` | IBM LSF | As `lsf`, but ignores tasks that keep failing and continues the run. |
 
-For another scheduler (Slurm, SGE, ...), add a profile. The
+For another scheduler (Slurm, SGE, ...), add a profile. For Slurm,
+`conf/slurm.config` is a starting point: it is included in the repository but
+not registered as a profile. The
 [nf-core configs](https://nf-co.re/configs/) repository has ready-made
 configurations for many institutes. Save yours as, for example,
 `conf/my_profile.config` and register it in `nextflow.config`:
@@ -177,7 +184,9 @@ can use it. The parts to change are at the top of the script, marked:
 
 Update:
 
-1. How Nextflow is loaded (`module load ...`), and `NXF_VER`.
+1. How Nextflow is loaded (`module load ...`), and `NXF_VER`. The script
+   sets `NXF_VER=26.04.0`, which overrides a version you export yourself;
+   change it to `26.11.0-edge` or later to use the recommended version.
 2. `NF_FILE`, the path to `main.nf`.
 3. Environment variables such as the proxies, `NXF_OPTS` and `NXF_SINGULARITY_CACHEDIR`.
 4. The defaults for queue, group and profile.
@@ -201,9 +210,10 @@ tglow-pipeline <stage|run_pipeline> [-c <config>] [-p <profile>] [-l] [-w <workd
 -p                     Nextflow profile [local|lsf|lsf_ignore_errors] (default: lsf)
 -l                     Run the Nextflow head job locally instead of submitting it
 -w                     Nextflow work directory (default: ../workdir)
--q                     Queue for the Nextflow head job
+-q                     Queue for the Nextflow head job (default: oversubscribed)
 -t                     Time limit for the Nextflow head job, in hours (default: 120)
--g                     LSF group for the Nextflow head job
+-g                     LSF group for the Nextflow head job (default: teamtrynka)
+-h                     Print this usage and the pipeline's parameter help
 --                     Everything after this is passed to Nextflow and overrides -c
 ```
 
@@ -221,7 +231,10 @@ tglow-pipeline run_pipeline -c my_run.config -- --rn_wells A01,B02,C03
 If Conda is disabled on your HPC, you can build your own (Singularity/Apptainer or
 Docker) container from `environment.yml` instead. Building containers is not
 covered here, and we have not tested this setup. Set the container for the
-pipeline and for CellProfiler (these can be the same since v0.2.0):
+pipeline and for CellProfiler (these can be the same since v0.2.0). A few
+staging processes (`prepare_manifest`, `parse_fieldmatrix`) only have a Conda
+directive and no container, so also set a default container for all
+processes:
 
 ```nextflow
 params {
@@ -229,6 +242,7 @@ params {
     cpr_container = "/path/to/container"
 }
 
+process.container = "/path/to/container"
 conda.enabled = false
 singularity.enabled = true
 ```

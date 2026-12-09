@@ -113,14 +113,19 @@ processed images needs a lot of disk space.
 | Step | Switch |
 |---|---|
 | Flatfield estimation | `ff_run`, or `ff_channels = none` per plate in the manifest |
-| Deconvolution | `dc_run`, or `dc_psfs = none` per plate |
+| Deconvolution | `dc_run` (applies to all plates, see below) |
 | Registration | give or omit `rn_manifest_registration` |
 | Segmentation | `cp_run` (required for everything after deconvolution) |
-| Processed images | `rn_cache_images` (required for scaling, QC report and cell crops) |
+| Processed images | `rn_cache_images` (required for autoscaling, QC report and cell crops) |
 | Scaling | `sc_autoscale` or `sc_manualscale`, see [Scaling](scaling.md) |
 | CellProfiler | `cpr_run` |
 | Cell crops | `rn_make_cellcrops` |
 | QC report | `qc_run` |
+
+Deconvolution can't be switched off for individual plates. With
+`dc_run = true`, plates with `dc_psfs = none` are not segmented and finalize
+looks for every plate's images in `rn_decon_dir`, so give every plate a PSF
+or set `dc_run = false`. See [Known issues](known-issues.md#deconvolution-cannot-be-skipped-per-plate).
 
 ## Launching
 
@@ -155,7 +160,10 @@ nextflow \
 ```
 
 Or with the runner script, which does the same and submits the Nextflow
-head job to the scheduler (see [Installation](installation.md)):
+head job to the scheduler. It defaults to `-p lsf`; use `-p local -l` to run
+everything on the current machine. See
+[Installation](installation.md#5-set-up-the-runner-script-optional) for all
+options:
 
 ```bash
 tglow-pipeline run_pipeline -c my_run.config
@@ -188,12 +196,20 @@ cd ../results
 mv flatfields flatfields_v1
 ```
 
-**Tracked results (`rr__` folders).** Everything downstream of finalize
+**Tracked results (`rr__` folders).** Finalize and everything downstream
 (`rr__processed_images`, `rr__features`, `rr__scaling`, `rr__cellcrops`,
 `rr__qc`) is tracked by Nextflow and re-runs automatically with `-resume`
-when its inputs or parameters change. After re-running a cached step, such
-as the flatfields above, the downstream `rr__` results update by
-themselves.
+when its inputs or parameters change. After re-running segmentation or
+registration, finalize detects the new masks or registration and the
+downstream `rr__` results update by themselves.
+
+Flatfields are the exception: finalize only checks the flatfield folders,
+not the files in them, so with `-resume` it can keep using results made with
+the old flatfields. Under `cache = 'lenient'` (the `lsf` profiles) this
+always happens. After replacing
+flatfields, run once without `-resume`. The `storeDir` steps above are still
+reused, so this only re-runs finalize and the steps after it. See
+[Known issues](known-issues.md#new-flatfields-are-not-picked-up-with--resume).
 
 The `lsf` and `lsf_ignore_errors` profiles set Nextflow's `cache = 'lenient'`,
 which decides whether a task can be reused from the paths and sizes of its
@@ -243,8 +259,9 @@ run (see [Installation](installation.md)).
 If some tasks fail, for example CellProfiler on a few wells, and you want
 the run to continue, use an "ignore errors" profile such as
 `-profile lsf_ignore_errors`. Failing tasks are retried and then skipped,
-while the rest of the run continues. For other schedulers, create your own
-profile with `errorStrategy` set to `ignore` (see
+while the rest of the run continues. The `local` profile already behaves this
+way, so check the log for failed tasks after a local run. For other
+schedulers, create your own profile with `errorStrategy` set to `ignore` (see
 [Installation](installation.md)).
 
 ## Tips

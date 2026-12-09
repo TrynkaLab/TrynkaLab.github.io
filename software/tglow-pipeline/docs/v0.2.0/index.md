@@ -56,11 +56,7 @@ The pipeline has two workflows, selected with `--workflow`:
 - **`run_pipeline`** processes the staged images. Most steps are optional and
   switched on or off through parameters or the manifest.
 
-![Pipeline workflow](./images/workflow.png)
-
-> This diagram predates v0.2.0. Plate scaling offsets are now calculated inside
-> the pipeline (see [Scaling](scaling.md)) rather than in R, and the QC report
-> is not shown.
+![Pipeline workflow](./images/workflow.svg)
 
 The main steps of `run_pipeline`, in the order they typically run:
 
@@ -70,21 +66,23 @@ The main steps of `run_pipeline`, in the order they typically run:
 | Deconvolution (clij2-fft Richardson-Lucy) | well | Optional. Requires a GPU. |
 | Registration | well | Optional. Aligns the cycles of a multi-cycle experiment. |
 | Segmentation (Cellpose) | well | GPU recommended. Runs on the reference (first cycle) plates, using the deconvolved images when deconvolution is enabled. |
-| Finalize | well | Applies flatfields and registration, merges cycles, max projects and demultiplexes nuclear/cytoplasmic signal. |
-| Intensity measurements | well | Per-cell and per-image intensity features, used for scaling and QC. |
-| Scaling | run | Optional. Puts channels on a comparable intensity scale across plates. See [Scaling](scaling.md). |
-| CellProfiler | well | Feature extraction with your own CellProfiler pipeline. |
+| Finalize | well | Applies flatfields and registration, merges cycles, max projects and, in hybrid mode, demultiplexes nuclear/cytoplasmic signal. |
+| Intensity measurements | well | Per-cell and per-image intensity features, used for scaling and QC. Requires `rn_cache_images`. |
+| Scaling factors | run | Optional. Estimates factors that put channels on a comparable intensity scale across plates, or uses manual ones. See [Scaling](scaling.md). |
+| Rescale | well | Applies the scaling factors to the processed images. Only when scaling is enabled. |
+| CellProfiler | well | Optional (`cpr_run`). Feature extraction with your own CellProfiler pipeline. |
+| CellProfiler aggregation | plate | Optional (`cpr_run_concat`). Merges the per-well output into one cell-level and one image-level parquet file per plate. |
 | Cell crops | well | Optional. One HDF5 file per field with a crop of every cell. |
-| QC report | run | A self-contained HTML report plus a per-well QC table. See [QC report](qc-report.md). |
+| QC report | run | Optional (`qc_run`). A self-contained HTML report plus a per-well QC table. See [QC report](qc-report.md). |
 
 ## Design notes
 
 - **Two kinds of output folders.** The expensive, early steps (images,
   flatfields, registration, masks, deconvolution) use Nextflow `storeDir` as a
   permanent cache: if the output exists it is reused, even if parameters changed.
-  Delete or rename these folders to force a re-run. Everything downstream of
-  finalize is published to folders prefixed `rr__` and re-runs automatically when
-  its inputs change. See [Re-running and caching](running.md#re-running-and-caching).
+  Delete or rename these folders to force a re-run. Finalize and everything
+  downstream are published to folders prefixed `rr__` and re-run automatically
+  when their inputs change. See [Re-running and caching](running.md#re-running-and-caching).
 - **Parallelisation is per well**, to avoid many short jobs with high overhead
   (environment activation, Python start-up).
 - **Field-aware.** The pipeline handles fields that are missing in some cycles or plates.

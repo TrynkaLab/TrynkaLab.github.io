@@ -24,10 +24,11 @@ it is reused, even when parameters or the pipeline code change. This gives
 full manual control and avoids expensive re-runs, but you must remove
 outputs yourself to force a re-run.
 
-Everything downstream of finalize is cheaper and depends on many inputs, so
-since v0.2.0 it uses `publishDir`, in folders prefixed `rr__`. Nextflow
+Finalize and everything downstream are cheaper and depend on many inputs, so
+since v0.2.0 they use `publishDir`, in folders prefixed `rr__`. Nextflow
 tracks these through its work directory and `-resume`, and re-runs them
-automatically when their inputs change. See
+automatically when their inputs change. Replaced flatfields are the
+exception: run once without `-resume` after changing them. See
 [Re-running and caching](running.md#re-running-and-caching).
 
 ## Where can I get help?

@@ -6,7 +6,7 @@ it belongs to runs you no longer need, and it can take up a lot of space and fil
 `nextflow clean` removes the work directories of old runs, while keeping
 what the latest run needs, so you can still continue with `-resume`.
 
-> Due to a bug/feature, `nextflow clean` can break caching for jobs that were restarted, so those tasks run again on the next `-resume`. The results folder is kept intact. Because of this, only clean up when you are pretty sure you don't need to run more experiments, or when a major cleanup is needed, rather than after every run.
+> In Nextflow versions before 26.11.0-edge, `nextflow clean` can break caching for jobs that were restarted, so those tasks run again on the next `-resume`. The results folder is kept intact. If you use an older Nextflow version, only clean up when you are pretty sure you don't need to run more experiments, or when a major cleanup is needed, rather than after every run. This is fixed as of Nextflow 26.11.0-edge.
 
 ## What is safe to remove
 
@@ -21,7 +21,7 @@ The pipeline stores its results in two ways (see
   are gone.
 
 So clean up only runs whose `rr__` results you no longer need. In practice,
-that means keeping the latest successful run and removing the rest. Do keep in mind while the results folder will be correct, the caching behaviour might be affected due to the bug noted above. 
+that means keeping the latest successful run and removing the rest. With Nextflow versions before 26.11.0-edge, keep in mind that while the results folder will be correct, the caching behaviour might be affected due to the bug noted above.
 
 ## Keeping the latest successful run
 
@@ -45,11 +45,14 @@ TIMESTAMP            DURATION  RUN NAME          STATUS  REVISION ID  SESSION ID
 2026-09-26 16:30:20  5m 12s    tiny_babbage      ERR     a1b2c3d4e5   7e2a...                               nextflow run ... --workflow run_pipeline
 ```
 
-Pick the most recent `run_pipeline` run. If the latest run has status `OK`, it is safe to run `nextflow clean` with `-but`. if the status is `ERR` A failed run (like
-`tiny_babbage` above) can already have replaced some links in the `rr__`
-folders with links to its own tasks, which cleaning would then remove. 
+Pick the most recent `run_pipeline` run. If the latest run has status `OK`,
+it is safe to run `nextflow clean` with `-but`. If its status is `ERR`, don't
+clean yet: a failed run (like `tiny_babbage` above) can already have replaced
+some links in the `rr__` folders with links to its own tasks, which cleaning
+would then remove.
 
-In general best practice is to, re-run with `-resume` until the latest run succeeds, and keep that one as this will resolve any staging issues that may occur.
+In general, re-run with `-resume` until the latest run succeeds, and keep
+that one. This also resolves any staging issues that may have occurred.
 
 ### 2. Check what would be removed
 
@@ -101,7 +104,8 @@ To resume from a specific run instead, pass its session ID:
   from other launch folders are never removed, so running each project from
   its own folder with its own work directory keeps things simple.
 - **Check the result.** After cleaning, `find -L ../results/rr__* -type l`
-  lists broken links. It should print nothing. If this does list things, you want to remove the listed items and re-run the pipeline with -resume, 
+  lists broken links. It should print nothing. If it does list files, remove
+the listed links and re-run the pipeline with `-resume`.
 
 When the project is finished and you don't need `-resume` any more, you can
 make the results independent of the work directory and remove it entirely,

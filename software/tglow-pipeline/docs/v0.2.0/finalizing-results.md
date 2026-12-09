@@ -103,9 +103,11 @@ traces in `logs/` are separate files and stay available.
 ## If you need to run the pipeline again
 
 The finalized folders are regular files. If you start a new run with the
-same `rn_publish_dir`, Nextflow publishes the new results over them as links
-into the new work directory. To keep the finalized results unchanged, move
-them out of `rn_publish_dir` first. Leave the permanent cache folders
+same `rn_publish_dir`, what happens to them depends on how you run it:
+without `-resume`, Nextflow publishes the new results over them as links
+into the new work directory; with `-resume`, it does not overwrite existing
+files, so a mix of old and new results can end up side by side. Either way,
+move the finalized folders out of `rn_publish_dir` first. Leave the permanent cache folders
 (`flatfields/`, `registration/`, `masks/`, and the image folders) where they
 are, so the new run can reuse them.
 

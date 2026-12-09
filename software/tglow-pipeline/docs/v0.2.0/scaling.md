@@ -34,8 +34,9 @@ Notes:
 - **Sigmoid.** In the automatic modes, the sigmoid soft threshold is fitted on
   the control wells, so it needs a control list and the `sigmoid_*_feature`
   columns in the channel map. Without a control list (dynamic range only),
-  factors are applied uniformly to all pixels. You can switch the sigmoid off
-  with `sc_skip_sigmoid = true`, or per channel, in any mode.
+  factors are applied uniformly to all pixels. In the automatic modes you can
+  switch the sigmoid off with `sc_skip_sigmoid = true`, or per channel. In
+  manual mode, leave out the slope and bias files instead.
 - **Per channel.** The mode can differ per channel: leave a feature blank, or
   use the `skip_scaling`, `skip_plate_offsets` and `skip_sigmoid` columns of the
   channel map (see [Per-channel opt-outs](#per-channel-opt-outs)). Channels
@@ -46,7 +47,10 @@ Notes:
   match it.
 - `sc_autoscale` takes precedence over `sc_manualscale` if both are set (with
   a warning). `sc_control_list` without `sc_autoscale = true` is an error.
-- Automatic scaling needs `rn_cache_images = true`.
+- Automatic scaling needs `rn_cache_images = true` (which in turn needs
+  `cp_run = true`). With `rn_cache_images = false` and `cpr_run = true`, only
+  manual scaling works: it is applied while CellProfiler's input is prepared,
+  without intensity measurements, a rescale step or a QC report.
 
 ## How automatic scaling works
 
@@ -95,7 +99,9 @@ compressing everything else. Cells above the quantile may clip.
 With a [control list](manifests-and-configuration.md#control-list), the
 pipeline compares the control wells between plates. For each plate it
 calculates the mean of the channel's `plate_offset_feature` (for example the
-per-cell `mean`) over the control cells selected by `control_population`.
+per-cell `mean`) over the control cells selected by `control_population`
+(a regular expression matched against the whole `control_type`, see
+[Channel map](manifests-and-configuration.md#channel-map)).
 The plate offset is that mean divided by the lowest mean of all plates, so the
 dimmest plate has an offset of 1 and brighter plates have offsets above 1.
 
@@ -113,6 +119,13 @@ How the plate mean is calculated depends on `sc_offset_mode`:
 
 Without a control list, or for channels without a `plate_offset_feature`,
 all plate offsets are 1 and only the dynamic range is scaled.
+
+Every plate needs usable control wells. A plate without matching control
+wells, or in `well` mode without any control well that has at least
+`sc_offset_min_cells_per_well` cells, also gets an offset of 1, which treats
+it as the dimmest plate. Only the second case raises a warning
+(`no_usable_control_wells`), so check that every plate is in your control
+list.
 
 ### The scaling factor
 
@@ -217,8 +230,9 @@ channel that itself borrows.
 
 Debris (bright material outside cells) raises background statistics such as
 `background_q75`, which would move the sigmoid up. The intensity measurement
-therefore also calculates each background statistic with debris pixels
-removed, as a separate feature with a `_dbrm` suffix.
+therefore also calculates each image-level statistic (whole-field and
+`background_`) with debris pixels removed, as a separate feature with a
+`_dbrm` suffix.
 
 When fitting the sigmoid, the pipeline uses the `_dbrm` version of a feature
 for an image when that image's debris detection is reliable:
@@ -255,7 +269,7 @@ Automatic scaling writes to `rr__scaling/` in `rn_publish_dir`:
 | `sigmoid_inputs.tsv` | For every channel that fits a sigmoid, the `sigmoid_lower_feature` and `sigmoid_upper_feature` values of each control image (`plate`, `channel`, `well`, `field`, `lower`, `upper`), which the sigmoid's lower and upper points are quantiles of. |
 | `scaling_warnings.tsv` | Warnings raised while calculating the factors (`source`, `category`, `channel`, `message`). Also shown in the QC report. |
 | `config/` | Your original channel map, the resolved `updated_channel_map.tsv`, and the mask settings used for intensity measurement. |
-| `consensus/` | With `sc_reference_scaling_index`: the consensus versions of the files above plus `consensus_diagnostics.tsv`. These replace the files in `rr__scaling/`. |
+| `consensus/` | With `sc_reference_scaling_index`: consensus versions of `scaling_factors.txt`, `scaling_index.tsv`, `sigmoid_slope.txt`, `sigmoid_bias.txt` and `scaling_warnings.tsv` (consensus warnings only), plus `consensus_diagnostics.tsv`. These are used instead of the files in `rr__scaling/`, which are kept. |
 
 The main columns of `scaling_index.tsv`:
 
@@ -352,14 +366,19 @@ P1_ch0=1.8 P1_ch1=0.9 P1_ch4=2.1
 
 To use a sigmoid, provide `sc_scale_slope` and `sc_scale_bias` files in the
 same format; you must provide both. With automatic scaling, these files replace
-the fitted sigmoids.
+the fitted sigmoids. The QC report's Scaling factors tab still shows the
+fitted sigmoids from `scaling_index.tsv`, not the ones you supplied.
 
 With manual scaling, you can set `sc_scale_in_finalize = true` to apply the
 factors while finalizing rather than in a separate rescale step. This saves
-writing the images twice. It can't be combined with automatic scaling.
+writing the images twice. It can't be combined with automatic scaling. No
+unscaled images exist in this mode, so the intensity measurements and the
+whole QC report, including the Intensities and Debris tabs, are based on the
+scaled images.
 
-To keep storage down, set `sc_publish_unscaled = false` so the unscaled
-images are not copied to `rr__processed_images/unscaled/`.
+In any mode, set `sc_publish_unscaled = false` to keep storage down: the
+unscaled images are then not copied to `rr__processed_images/unscaled/`
+(`channel_indices.tsv` still is).
 
 ## Parameters
 
@@ -381,7 +400,7 @@ images are not copied to `rr__processed_images/unscaled/`.
 | `sc_debris_max_pct` | `10.0` | Maximum `debris_percentage` to use the `_dbrm` features. |
 | `sc_debris_method` | `Otsu_log` | Threshold used to call debris: `MCE`, `Otsu`, `Otsu_log` or a percentile such as `Q99`. |
 | `sc_cellmask_expansion` | `0` | Pixels to expand the cell mask by before calling debris. |
-| `sc_reference_scaling_index` | | Earlier batches' `scaling_index.tsv` files for consensus scaling. |
+| `sc_reference_scaling_index` | | Earlier batches' `scaling_index.tsv` files (comma-separated) for consensus scaling. Requires `sc_autoscale`. |
 | `rn_stop_after_scaling_factors` | `false` | Stop after the scaling factors are calculated. |
 | `sc_manualscale` | | Manual scaling factors file. |
 | `sc_scale_slope`, `sc_scale_bias` | | Manual sigmoid files. |

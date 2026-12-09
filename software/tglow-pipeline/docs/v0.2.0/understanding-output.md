@@ -179,6 +179,9 @@ see what goes into the model.
 If a proper flatfield is hard to fit, but you have a better one from other
 data, copy it into the folder of the plate and channel you want to override.
 Because `flatfields/` is a permanent cache, the pipeline will use your file.
+If finalize already ran, run once without `-resume` afterwards, because
+finalize doesn't notice a replaced flatfield file (see
+[Known issues](known-issues.md#new-flatfields-are-not-picked-up-with--resume)).
 If you made it outside the pipeline, save it in the same format
 (`profiles.npz` and `settings.json`). You can create dummy files for the PNGs,
 for example with `touch flat_and_darkfield.png`, so the pipeline doesn't try
@@ -285,8 +288,8 @@ Use the same correlation to filter cells in downstream analysis.
 
 Finalize combines everything into analysis-ready images in
 `rr__processed_images/`: the cycles merged, deconvolution and flatfields
-applied, registered, max projected (in 2D and hybrid mode), and
-demultiplexed into nuclear and non-nuclear channels for `mask_channels`.
+applied, registered, max projected (in 2D and hybrid mode), and, in hybrid
+mode, demultiplexed into nuclear and non-nuclear channels for `mask_channels`.
 
 | Folder | Contents |
 |---|---|
@@ -295,8 +298,9 @@ demultiplexed into nuclear and non-nuclear channels for `mask_channels`.
 | `masks/<plate>/<row>/<col>/` | The masks that belong to the processed images (max projected in hybrid mode). |
 
 Each image folder has a `manifest.tsv` per plate. `unscaled/<plate>/channel_indices.tsv`
-describes the final channels. It is published even when the unscaled images
-are not (`sc_publish_unscaled = false`):
+(`scaled/<plate>/` with `sc_scale_in_finalize = true`) describes the final
+channels. It is published even when the unscaled images are not
+(`sc_publish_unscaled = false`):
 
 | Column | Meaning |
 |---|---|
@@ -327,8 +331,12 @@ Example nucleus masks:
 With `rn_cache_images = true`, the pipeline measures every cell and image in
 the processed images. The measurements are used for [scaling](scaling.md) and
 the [QC report](qc-report.md), and are useful for your own QC. They are
-written per well to
-`rr__features/measurements/<unscaled or scaled>/<plate>/<row>/<col>/`:
+always measured on finalize's own output, so normally on the unscaled images,
+and written per well to
+`rr__features/measurements/unscaled/<plate>/<row>/<col>/`. Only with
+`sc_scale_in_finalize = true` are the scaled images measured, under
+`measurements/scaled/`. The images from the separate rescale step are never
+measured.
 
 - `object_features.parquet`: one row per cell, with columns `ch<N>__<stat>`
   (`min`, `q5`, `q25`, `median`, `q75`, `q95`, `mean`, `max`) for every final channel,
@@ -336,9 +344,10 @@ written per well to
   [channel map](manifests-and-configuration.md#channel-map). It also has
   each cell's position (`centroid_x`, `centroid_y`, `centroid_z`) and `area`,
   and for multi-cycle runs the registration correlation of each cell.
-- `image_features.parquet`: one row per field, with background statistics
-  (the pixels outside cells), thresholds, debris metrics and their
-  debris-removed (`_dbrm`) variants. How debris is called is set by
+- `image_features.parquet`: one row per field, with whole-field statistics
+  (`ch<N>__<stat>`), background statistics over the pixels outside cells
+  (`ch<N>__background_<stat>`), thresholds, debris metrics, and
+  debris-removed (`_dbrm`) variants of the image-level statistics. How debris is called is set by
   `sc_debris_method` and `sc_cellmask_expansion`, see
   [QC report](qc-report.md#tab-8-debris).
 
@@ -359,7 +368,10 @@ CellProfiler as one TIFF per field and channel:
 
 where `<plate>` is the reference plate, `<well>` is written like `A01`, and
 `<channel>` is the final, 0-indexed channel number. The masks are in the same
-folder, with the names from [Segmentation](#segmentation). See
+folder, with the names from [Segmentation](#segmentation). In hybrid mode
+the masks are max projected and renamed to
+`<field>_cell_mask_d00_ch0_cp_masks.tiff` and
+`<field>_nucl_mask_d00_ch0_cp_masks.tiff`. See
 [Configuring CellProfiler](configuring-cellprofiler.md) for how to set up the
 input modules and the export of your CellProfiler pipeline.
 
@@ -380,8 +392,11 @@ their values are combined with `cpr_merge_strategy` (`mean`, `median` or
 `sum`). Columns get a prefix per object (for example `cell_`), and every row
 gets `plate`, `well` and global cell and image ids.
 
-The aggregation needs the zipped output; with `cpr_no_zip = true`, you get the
-full unzipped CellProfiler output instead and no aggregation.
+The aggregation needs the zipped output. To get the full unzipped
+CellProfiler output instead, set `cpr_no_zip = true` together with
+`cpr_run_concat = false` (the run stops with an error otherwise) and
+`cpr_publish_features_per_well = true` (otherwise the per-well output is not
+published).
 
 ## Cell crops
 
@@ -389,8 +404,10 @@ With `rn_make_cellcrops = true`, the pipeline cuts every cell out of the
 processed images (the scaled images when scaling is enabled). In
 `rr__cellcrops/<plate>/<row>/<col>/`:
 
-- `<field>.h5`: an HDF5 file per field, with one group per cell. The masks
-  are appended as the last channels.
+- `<field>.h5`: an HDF5 file per field, with one gzip-compressed CZYX
+  dataset per cell, named by its zero-padded cell label (`0001`, `0002`,
+  ...), and a `channel_names` dataset. The cell mask is appended as an extra
+  channel, followed by the nucleus mask when there is one.
 
 `rr__cellcrops/cellcrop_index.parquet` holds the metadata of every cell in
 the run: its index in the HDF5 file, position, crop size, intensities,

@@ -46,7 +46,16 @@ For example, for field 1 of well B02 on plate `P1`:
 - `<channel>` is the **final, 0-indexed channel number**: all cycles merged,
   with the nuclear/non-nuclear channels from `mask_channels` at the end. Look
   up the numbers in `rr__processed_images/unscaled/<plate>/channel_indices.tsv`
-  (see [Final channel numbers](manifests-and-configuration.md#final-channel-numbers)).
+  (`scaled/<plate>/` with `sc_scale_in_finalize = true`, see
+  [Final channel numbers](manifests-and-configuration.md#final-channel-numbers)).
+- In the mask names, `d<size>` is the Cellpose diameter and `ch<channel>` the
+  channel the mask was segmented on, not a final channel number. In hybrid
+  mode the masks are max projected and always named `d00_ch0`, as in the
+  example above.
+- On the default path (`rn_cache_images = true`) the folder also contains the
+  well's multi-channel `<field>.ome.tiff` files from finalize. Make sure your
+  input filters and metadata rules only match the per-channel files and the
+  masks.
 - Images are 16-bit, one channel per file: YX in 2D and hybrid mode, ZYX in 3D mode.
 - Masks are label images: every cell (or nucleus) has its own number, and 0 is background.
 
@@ -139,7 +148,7 @@ Preserve original labels: Yes
 and the same for `nucl_img`. **Preserve original labels** keeps Cellpose's
 numbering, so each object is the exact mask the pipeline made. Use these
 objects as the starting point of your analysis, instead of segmenting again
-in CellProfiler. Makse sure to use RelateObjects to parent nuclei to their cell.
+in CellProfiler. Make sure to use RelateObjects to parent nuclei to their cell.
 See the note below. 
 
 ::: warning FilterObjects renumbers objects
@@ -174,7 +183,11 @@ conventions:
    export file name ends in `_<object>.txt`, and the aggregation takes the
    part after the last underscore as the object name
    (`cpr_child_pattern`). Intermediate objects, such as `cell_raw`, can use
-   any name as long as you don't export them.
+   any name as long as you don't export them. Every exported object other
+   than `cell` and `Image` is treated as a child and must have a
+   `Parent_cell` column: if one doesn't (for example an accidentally exported
+   `cell_raw`, read as an object called `raw`), aggregation fails for the
+   whole plate.
 4. **Export with ExportToSpreadsheet** to the default output folder, with a
    **Tab** column delimiter. The pipeline sets the output folder, and zips the
    `.txt` files per well. Export the `Image` table as well: the aggregation
@@ -208,13 +221,18 @@ Measure...              your measurements on cell, nucl and cyto
 ExportToSpreadsheet     Image, cell, nucl, cyto
 ```
 
-For optimal compatibility with tglow-r use object name 'cell' for the main object, and 'nucl' for nucleus, 'cyto' for cytoplasm, 'memb' for membrane, 'mito' for individually segmented mitochondria and 'mitoNetwork' for the single fused segmantation of mitochondria. This ensures redundant features like their counts (always 1 per cell for some of these) are dropped by default.  
+For optimal compatibility with tglow-r use object name 'cell' for the main object, and 'nucl' for nucleus, 'cyto' for cytoplasm, 'memb' for membrane, 'mito' for individually segmented mitochondria and 'mitoNetwork' for the single fused segmentation of mitochondria. This ensures redundant features like their counts (always 1 per cell for some of these) are dropped by default.  
 
 ## Building and testing your pipeline
 
 To build the pipeline in the CellProfiler GUI, you need a folder with the
 files exactly as the pipeline stages them. The easiest way is a test run on
-one well that keeps its work files:
+one well that keeps its work files. With `cpr_run = true`, the startup checks
+require `cpr_pipeline_2d` (or `cpr_pipeline_3d`) to point at an existing
+file, so set it to a placeholder, for example one of the pipelines in
+`assets/cellprofiler/` of the repository. The CellProfiler task may then
+fail, but the staged images are written before CellProfiler starts, so they
+stay in its work directory:
 
 ```bash
 tglow-pipeline run_pipeline -c my_run.config -- --rn_wells B02 --rn_scratch false
@@ -230,4 +248,6 @@ image set per field.
 
 Save the pipeline as a `.cppipe` file, and set `cpr_pipeline_2d` (or
 `cpr_pipeline_3d`) to it. CellProfiler plugins can be placed in the folder
-set by `cpr_plugins`.
+set by `cpr_plugins`. Its default, `bin/cellprofiler/plugins` in the
+repository, does not exist, so without plugins you will see a warning at
+startup that you can ignore.

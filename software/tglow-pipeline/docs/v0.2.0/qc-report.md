@@ -1,6 +1,6 @@
 # QC report
 
-At the end of `run_pipeline`, the pipeline builds an HTML report that
+As part of `run_pipeline`, the pipeline builds an HTML report that
 summarises the quality of the run, together with a per-well QC table. Use it
 to check flatfields, registration, deconvolution, intensities, scaling and
 debris before starting downstream analysis.
@@ -12,8 +12,11 @@ The report is on by default (`qc_run = true`). It needs
 measurements made on the finalized images. The pipeline stops at startup if
 `qc_run` is enabled without cached images.
 
-The report is the last step of the run and waits for all other steps to
-finish. With [`rn_stop_after_scaling_factors`](scaling.md#stopping-after-scaling-factors),
+The report is built as soon as the intensity measurements and scaling
+factors are ready, and the flatfield, deconvolution and registration steps
+have finished. It does not wait for rescaling, cell crops or CellProfiler, so
+it can be ready while CellProfiler is still running. With
+[`rn_stop_after_scaling_factors`](scaling.md#stopping-after-scaling-factors),
 CellProfiler, rescaling and cell crops are skipped, but the full report is
 still produced from the unscaled images. This makes it a cheap way to check
 a batch before committing to the full run.
@@ -124,7 +127,8 @@ width and height. Set it to `100` to show the full field.
 
 ### Tab 6: Intensities
 
-Unscaled per-cell intensities for registered cells. Pick a channel and a
+Unscaled per-cell intensities for registered cells (scaled when
+`sc_scale_in_finalize = true`, since no unscaled images exist then). Pick a channel and a
 statistic (min, 25th percentile, median, 75th percentile, mean or max; median
 by default). The tab shows a heatmap per plate of the well mean, on a colour
 scale shared by all plates, and a histogram of the per-cell values. Use it to
@@ -182,8 +186,11 @@ other two classes. In 3D mode, the overlays show a max projection, outlining
 debris found in any plane, so the outlined area can look larger than
 `debris_percentage` suggests.
 
-The same thresholds decide which images get a debris-removed feature during
-scaling, see [Scaling](scaling.md#debris-aware-fitting).
+The same two parameters decide which images get a debris-removed feature
+during scaling, see [Scaling](scaling.md#debris-aware-fitting). The only
+difference is at the boundary: an image with a percentage exactly at
+`sc_debris_max_pct` is "unusually high debris" here, but still uses the
+debris-removed feature during scaling.
 
 ## Per-well QC table
 
@@ -212,8 +219,12 @@ The checks:
 | Low signal | warn when more than `qc_max_pct_low_signal` (default 25) percent of cells have low signal in any checked channel | `qc_signal_stat`, `qc_min_signal_ratio`, `qc_max_pct_low_signal`, `qc_intensity_skip_channels` |
 
 A cell has low signal in a channel when its `qc_signal_stat` (default
-`q95`, the 95th percentile of the cell's pixels) is below `qc_min_signal_ratio` (default 1.5) times the background of
-its own field. The comparison is per field because background varies from
+`q95`, the 95th percentile of the cell's pixels; also `min`, `q5`, `q25`,
+`median`, `mean`, `q75` or `max`) is below `qc_min_signal_ratio` (default
+1.5) times the background of its own field. The background is the field's
+`ch<N>__background_mean`: the mean of the non-zero pixels outside the cell
+mask, debris included. Cells whose field has no background value, or one of
+0 or less, are left out of the percentage. The comparison is per field because background varies from
 field to field. The low-signal check only warns, never fails, because a dim
 channel is often real, for example a marker that is absent in that well.
 
@@ -240,7 +251,7 @@ analysis. The pipeline itself does not drop wells based on it.
 | Parameter | Default | Purpose |
 |---|---|---|
 | `qc_run` | `true` | Build the QC report. |
-| `qc_label` | `normal` | Resource label for the QC processes. |
+| `qc_label` | `normal` | Resource label for the QC processes, except the deconvolution samples, which use `sc_label`. |
 | `qc_plate_format` | `auto` | Plate layout for heatmaps: `auto`, `24`, `96`, `384` or `1536`. |
 | `qc_n_sample_registration` | `10` | Fields per registration gallery (worst and best, so twice this number in total). |
 | `qc_min_cells_registration` | `10` | Minimum cells for a field to be a registration example. |

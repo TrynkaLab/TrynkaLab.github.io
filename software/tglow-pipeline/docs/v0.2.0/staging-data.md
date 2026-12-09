@@ -86,18 +86,25 @@ with `run_pipeline`.
 
 Requirements:
 
-- One OME-TIFF per field, at `<plate>/<row>/<col>/<field>.ome.tiff`.
+- One OME-TIFF per field, at `<plate>/<row>/<col>/<field>.ome.tiff`. Use the
+  `.ome.tiff` extension: files ending in `.ome.tif` are not indexed.
 - The image is a **CZYX** array, as 16-bit unsigned integers. 2D images have a Z size of 1.
 - Every field of a plate has the same channels in the same order.
 - Include the channel names and physical pixel sizes in the OME metadata when possible.
 
 You don't need to create the `manifest.tsv` of each plate: if it is missing,
-the pipeline indexes the folder structure itself.
+the pipeline indexes the folder structure itself. This index is stored
+permanently in the plate folder, so if you add wells to a plate later, delete
+`<plate>/manifest.tsv` to have them picked up.
+
+In the main manifest, set `index_xml` to `none` for these plates, unless you
+use `ff_mode = "PE"`, which needs the Revity/PerkinElmer XML.
 
 The pipeline uses [bioio](https://github.com/bioio-devs/bioio) to read and
 write images. You can use it to write compatible files:
 
 ```python
+import os
 import numpy as np
 from bioio_ome_tiff.writers import OmeTiffWriter
 from bioio_base.types import PhysicalPixelSizes
@@ -105,9 +112,12 @@ from bioio_base.types import PhysicalPixelSizes
 # Image data for one field: (C, Z, Y, X)
 data = np.zeros((4, 7, 1024, 1024), dtype="uint16")
 
+out_path = "images/my_plate/A/1/1.ome.tiff"
+os.makedirs(os.path.dirname(out_path), exist_ok=True)
+
 OmeTiffWriter.save(
     data,
-    "images/my_plate/A/1/1.ome.tiff",
+    out_path,
     dim_order="CZYX",
     channel_names=["DAPI", "FITC", "TRITC", "Cy5"],
     # Pixel sizes in microns, in Z, Y, X order

@@ -4,6 +4,53 @@
 > scheduler, NVIDIA A100, Tesla V100 and H100 GPUs with CUDA 12.6). Running
 > elsewhere may require adjustments to the Nextflow configuration.
 
+## Bugs in v0.2.0
+
+These are bugs in the pipeline code that will be fixed in a later release.
+Until then, use the workarounds below.
+
+### `cp_nucl_channel = none` crashes segmentation
+
+Setting `cp_nucl_channel` to `none` in the manifest should run Cellpose
+without a nucleus channel, but the segmentation task fails: the value is kept
+as the text `none` and then compared with a number
+(`processes/segmentation.nf`). Until this is fixed, give every plate that is
+segmented a nucleus channel.
+
+### The `ff_channels` parameter switches flatfield estimation off
+
+The `ff_channels` parameter is meant to override the manifest's
+`ff_channels` column with a list of `[<plate>, <channel>, <index_xml>]`
+entries. When it is set, no flatfields are estimated
+(`subworkflows/flatfield_estimation.nf` only enables estimation when the
+parameter is null), and its schema type (string) also rejects a list. Leave
+the parameter at its default (`null`) and choose flatfield channels with the
+manifest column.
+
+## Deconvolution cannot be skipped per plate
+
+With `dc_run = true`, every plate needs a PSF. Plates with `dc_psfs = none`
+are dropped before segmentation, and finalize reads all plates' images from
+`rn_decon_dir`, so plates without deconvolution are not processed correctly.
+Deconvolve all plates, or set `dc_run = false`.
+
+## New flatfields are not picked up with `-resume`
+
+Finalize's cache check includes the content of the masks, images and
+registration, but only the folder of each flatfield, not the files in it. If
+you replace or re-estimate flatfields (see
+[Re-running and caching](running.md#re-running-and-caching)), a run with
+`-resume` can reuse finalize results made with the old flatfields:
+
+- With `cache = 'lenient'` (the `lsf` profiles), changed flatfields are never
+  picked up.
+- With Nextflow's default caching (the `local` profile), re-estimated
+  flatfields are picked up, but a flatfield file you overwrite in place is
+  not.
+
+Run once without `-resume` after changing flatfields; the `storeDir` steps
+are still reused.
+
 ## Blank images after deconvolution (clij2-fft non-circulant)
 
 We encountered an installation issue with the clij2-fft non-circulant
@@ -71,7 +118,7 @@ how to judge the fits.
 
 Some flatfields are weak, which makes them hard to estimate. If you can't
 tell from the evaluation plots whether a flatfield is good, consider skipping
-it for that channel (leave the channel out of `ff_channels`). If the effect is
+it for that channel (leave the channel out of the manifest's `ff_channels` column). If the effect is
 hard to see, it is likely not a big problem, but always do your own checks.
 As a rule, longer wavelengths have weaker flatfields. On the Phenix we see a
 very strong flatfield at 375 nm, a moderate one at 488 nm, and at 561 and 640

@@ -27,10 +27,10 @@ Both feature sets load into a `TglowDataset`:
 library(tglowr)
 
 # CellProfiler features: reads every <plate>_cells.parquet / <plate>_image.parquet pair
-cp <- read_cellprofiler_parquet("output/rr__features/cellprofiler")
+cp <- read_cellprofiler_parquet("../results/rr__features/cellprofiler")
 
 # The pipeline's own intensity features: one folder per plate
-px <- read_pipeline_parquet("output/rr__features/measurements/unscaled", assay.out="unscaled")
+px <- read_pipeline_parquet("../results/rr__features/measurements/unscaled", assay.out="unscaled")
 
 # Combine the objects on cell position
 merged <- match_objects_xy_nn(cp, px)

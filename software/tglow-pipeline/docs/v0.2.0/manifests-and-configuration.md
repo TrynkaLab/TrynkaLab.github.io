@@ -18,22 +18,27 @@ All manifests are tab-separated files with a header row, except the blacklist,
 which has no header.
 
 > **Channel numbers are 0-indexed everywhere**: in every manifest, the channel
-> map, parameters such as `ff_channels`, and the `ch<N>__` feature columns in
+> map, parameters, and the `ch<N>__` feature columns in
 > the output. The first channel of a plate is channel `0`.
 
-At startup the pipeline validates these files: it checks that the required
-columns exist, that channel numbers and plate names are consistent between
-files, and that paths exist. Errors stop the run before any jobs are submitted.
+At startup `run_pipeline` validates these files: it checks that the files
+exist, that the required columns are present, and that each value has the
+right format (for example, that channels are integers and wells are written
+like `A01`). It does not check that plate names match between files, or that
+paths inside the files (`index_xml`, PSFs) exist. The `stage` workflow only
+checks the parameters, not the file contents. Errors stop the run before any
+jobs are submitted.
 You can skip the checks with `--rn_skip_checks true`, but this is only meant for testing.
 
-In the main and registration manifests, write `none` for a value that is not
-set. Blank cells, `na` and `null` are rejected there. The channel map also
-accepts blank cells, `na`, `n/a` and `null`.
+In the main manifest, write `none` for an optional value that is not set.
+Blank cells, `na` and `null` are rejected there. In the registration manifest
+every value is required, so `none` is not accepted. In the channel map, a
+value that is not set can be blank, `none`, `na`, `n/a`, `nan` or `null`.
 
 Wells are always written with two-digit columns, for example `A01`.
 
 The examples below are a two-cycle run and are also available in the pipeline
-repository under [`docs/examples`](https://github.com/TrynkaLab/tglow-pipeline/tree/gamma/docs/examples):
+repository under [`docs/examples`](https://github.com/TrynkaLab/tglow-pipeline/tree/main/docs/examples):
 
 - Cycle 1 (`P1`, the reference plate) has three channels: `DAPI` (0), `GFP` (1) and `RFP` (2).
 - Cycle 2 (`P2`) has three channels: `DAPI2` (0), `GFP2` (1) and `RFP2` (2).
@@ -47,9 +52,9 @@ file must have exactly these columns (in any order):
 | Column | Format | Purpose |
 |---|---|---|
 | `plate` | text | Plate name used throughout the pipeline. During staging, plates are renamed to this name. |
-| `index_xml` | path | Path to the Revity/PerkinElmer `Index.xml` (or `Index.idx.xml`) of the plate. Used by staging and by `ff_mode = "PE"`. |
+| `index_xml` | path, or `none` | Path to the Revity/PerkinElmer `Index.xml` (or `Index.idx.xml`) of the plate. The file must keep that name. Used by staging and by `ff_mode = "PE"`. Write `none` if you staged your images yourself and don't use `ff_mode = "PE"`. |
 | `ff_channels` | comma-separated channels, or `none` | Channels to estimate flatfields for. `none` skips flatfield estimation for the plate. |
-| `cp_nucl_channel` | channel or `none` | Nucleus channel for Cellpose. `none` runs Cellpose without a nucleus channel. |
+| `cp_nucl_channel` | channel or `none` | Nucleus channel for Cellpose. `none` should run Cellpose without a nucleus channel, but crashes segmentation in v0.2.0 (see [Known issues](known-issues.md#cp_nucl_channel--none-crashes-segmentation)). |
 | `cp_cell_channel` | channel or `none` | Whole-cell channel for Cellpose. `none` skips segmentation for the plate, which excludes it from all mask-dependent steps (finalize, measurement, scaling, CellProfiler, cellcrops, QC). For registration query plates this is expected, since they are processed through their reference plate. |
 | `dc_psfs` | `<channel>=<path>` pairs, comma-separated, or `none` | Point spread function per channel to deconvolve, for example `0=psfs/psf_375.tif,3=psfs/psf_640.tif`. Only listed channels are deconvolved. |
 | `mask_channels` | comma-separated channels, or `none` | Channels to split into a nuclear (inclusive) and non-nuclear (exclusive) signal using the masks. Requires `rn_hybrid = true`, see [Understanding output](understanding-output.md#processed-images). |
@@ -58,8 +63,8 @@ Example (`manifest.tsv`):
 
 ```text
 plate	index_xml	ff_channels	cp_nucl_channel	cp_cell_channel	dc_psfs	mask_channels
-P1	/path/to/P1_Index.xml	0	0	1	0=/path/to/psf_dapi.tif	0
-P2	/path/to/P2_Index.xml	0	0	1	0=/path/to/psf_dapi.tif	none
+P1	/path/to/P1/Images/Index.xml	0	0	1	0=/path/to/psf_dapi.tif	0
+P2	/path/to/P2/Images/Index.xml	0	0	1	0=/path/to/psf_dapi.tif	none
 ```
 
 Notes:
@@ -86,7 +91,7 @@ channels of each later cycle after those of the reference plate.
 | `query_plates` | comma-separated plate names | Later cycles, in cycle order (cycle 2, 3, ...). |
 | `query_channels` | comma-separated channels | Alignment channel for each query plate, in the same order. Also used for the per-cell registration correlation. |
 
-The header must be exactly these four column names.
+The header must be exactly these four column names, in this order.
 
 Example (`manifest_registration.tsv`), aligning `P2` onto `P1` on each plate's DAPI channel:
 
@@ -150,16 +155,20 @@ the cell mask, and automatic scaling uses dynamic-range scaling only.
 | `cycle` | yes | Imaging cycle of the channel: `1` is the reference cycle, `2` the first query cycle, and so on. |
 | `channel` | yes | Original (per-plate) channel number. Add `:in` or `:ex` to refer to the inclusive (nuclear) or exclusive (non-nuclear) channel created by masking that channel. |
 | `name` | yes | A name for the channel, used in outputs and by `sigmoid_from_channel`. |
-| `dynamic_range_feature` | | Statistic used to set the channel's dynamic range, for example `max`. |
-| `plate_offset_feature` | | Statistic compared between plates' control wells to estimate plate offsets, for example `mean`. |
-| `sigmoid_lower_feature` | | Statistic marking the top of the background, for example `background_q75`. |
-| `sigmoid_upper_feature` | | Statistic marking where signal starts, for example `otsu_log`. |
+| `dynamic_range_feature` | column | Statistic used to set the channel's dynamic range, for example `max`. |
+| `plate_offset_feature` | column | Statistic compared between plates' control wells to estimate plate offsets, for example `mean`. |
+| `sigmoid_lower_feature` | column | Statistic marking the top of the background, for example `background_q75`. |
+| `sigmoid_upper_feature` | column | Statistic marking where signal starts, for example `otsu_log`. |
 | `sigmoid_lower_quantile` | yes | Quantile (0 to 1) of `sigmoid_lower_feature` over a plate's control images that sets the sigmoid's lower point, for example `0.95`. Can be blank on rows that don't fit a sigmoid. |
 | `sigmoid_upper_quantile` | yes | Quantile (0 to 1) of `sigmoid_upper_feature` over a plate's control images that sets the sigmoid's upper point, for example `0.5` (the median). Can be blank on rows that don't fit a sigmoid. |
-| `control_population` | | Regular expression matched against the whole `control_type` in the control list, for example `negctrl` or `negctrl\|posctrl`. Blank uses all control wells. |
+| `control_population` | column | Regular expression matched against the whole `control_type` in the control list, for example `negctrl` or `negctrl\|posctrl`. Blank uses all control wells. |
 | `measure_in` | | `cell` (default) or `nucleus`: which mask the channel's intensities are measured in. |
 | `sigmoid_from_channel` | | `name` of another row whose fitted sigmoid this channel reuses. |
 | `skip_scaling`, `skip_sigmoid`, `skip_plate_offsets` | | Optional `true`/`false` switches to opt a channel out of a part of scaling. |
+
+In the Required column, *yes* means the column must be present and have a
+value (except where noted), and *column* means the column must be present
+but its values can be blank. The other columns can be left out.
 
 The four `*_feature` columns name only the statistic. The pipeline adds the
 channel's final number, so `max` on cycle 2, channel 1 becomes `ch4__max`.
@@ -230,7 +239,7 @@ The `control_population` column of the channel map selects which
 in the list, so a typo stops the run immediately. A control list is only
 used by automatic scaling: it requires `sc_autoscale = true` and a channel map.
 
-The header must be exactly `plate`, `well`, `control_type`, and wells must be
+The header must be exactly `plate`, `well`, `control_type`, in this order, and wells must be
 written with two-digit columns (`A01`, not `A1`).
 
 ## Run configuration
@@ -267,8 +276,7 @@ re-running them:
 1. **Renumber channels from 0.** Subtract 1 from every channel number in the
    main manifest (`ff_channels`, `cp_nucl_channel`, `cp_cell_channel`,
    `mask_channels`, the channels in `dc_psfs`), the registration manifest
-   (`reference_channel`, `query_channels`) and the channel map, and in the
-   `ff_channels` parameter. Downstream code that reads `ch<N>__` columns also
+   (`reference_channel`, `query_channels`) and the channel map. Downstream code that reads `ch<N>__` columns also
    needs updating.
 2. **Update the main manifest columns.** Rename `bp_channels` to
    `ff_channels`. Remove `channels` and `dc_channels`. Rewrite `dc_psfs` as
@@ -288,7 +296,7 @@ re-running them:
    leftover names at startup.
 5. **Select the workflow with `--workflow`** instead of `-entry`, and use
    Nextflow 26.04 or newer.
-6. **Expect new output folders.** Everything downstream of finalize is now
+6. **Expect new output folders.** Finalize and everything downstream are now
    written to `rr__` folders. See [Understanding output](understanding-output.md).
 
 The full list of changes is in the [changelog](changelog.md).
