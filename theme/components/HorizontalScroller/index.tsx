@@ -23,7 +23,7 @@ interface DragState {
 export function HorizontalScroller({
   children,
   className = '',
-  itemCount = 3,
+  itemCount,
 }: HorizontalScrollerProps) {
   const { site } = useSite();
   const trackRef = useRef<HTMLDivElement>(null);
@@ -32,16 +32,32 @@ export function HorizontalScroller({
   const classes = ['card', 'horizontal-scroller', className].filter(Boolean).join(' ');
   const panelMedia = [
     {
-      type: 'video',
-      src: `${site.base}media/bacteria-animation.mp4`,
-      label: 'Bacteria animation',
+      type: 'image',
+      src: `${site.base}images/setA_KO2_cycle1.png`,
+      label: 'Fluorescence microscopy image of immune cells',
     },
     {
       type: 'image',
-      src: `${site.base}images/trynka-group-september-2025.jpg`,
-      label: 'The Trynka Group at the Wellcome Sanger Institute',
+      src: `${site.base}images/tubulin_bw.png`,
+      label: 'Microscopy image of cells stained for tubulin',
+    },
+    {
+      type: 'image',
+      src: `${site.base}images/jaguar-project.jpg`,
+      label: 'Project JAGUAR artwork',
+    },
+    {
+      type: 'image',
+      src: `${site.base}images/crispr-cas9.jpg`,
+      label: 'Illustration of CRISPR-Cas9 gene editing',
+    },
+    {
+      type: 'image',
+      src: `${site.base}images/jurkat-b2.jpg`,
+      label: 'High-content microscopy image of Jurkat cells',
     },
   ];
+  const panelCount = itemCount ?? panelMedia.length;
 
   const updateActiveIndex = () => {
     const track = trackRef.current;
@@ -92,7 +108,7 @@ export function HorizontalScroller({
 
     const nextIndex = Math.max(
       0,
-      Math.min(itemCount - 1, Math.round(track.scrollLeft / track.clientWidth)),
+      Math.min(panelCount - 1, Math.round(track.scrollLeft / track.clientWidth)),
     );
     scrollToItem(nextIndex);
   };
@@ -117,12 +133,12 @@ export function HorizontalScroller({
       if (!track || track.clientWidth === 0 || dragStateRef.current) return;
 
       const currentIndex = Math.round(track.scrollLeft / track.clientWidth);
-      const nextIndex = (currentIndex + 1) % itemCount;
+      const nextIndex = (currentIndex + 1) % panelCount;
       track.scrollTo({ left: nextIndex * track.clientWidth, behavior: 'smooth' });
     }, 5000);
 
     return () => window.clearInterval(timer);
-  }, [itemCount]);
+  }, [panelCount]);
 
   return (
     <div className={classes}>
@@ -136,7 +152,7 @@ export function HorizontalScroller({
         onScroll={updateActiveIndex}
         onWheel={handleWheel}
       >
-        {Array.from({ length: itemCount }, (_, index) => {
+        {Array.from({ length: panelCount }, (_, index) => {
           const media = panelMedia[index];
 
           return (
@@ -144,8 +160,8 @@ export function HorizontalScroller({
               className="horizontal-scroller__item"
               aria-label={
                 media
-                  ? `${media.label}, panel ${index + 1} of ${itemCount}`
-                  : `Placeholder ${index + 1} of ${itemCount}`
+                  ? `${media.label}, panel ${index + 1} of ${panelCount}`
+                  : `Placeholder ${index + 1} of ${panelCount}`
               }
               key={index}
             >
@@ -164,7 +180,7 @@ export function HorizontalScroller({
       {children}
 
       <div className="horizontal-scroller__indicators" aria-label="Choose a panel">
-        {Array.from({ length: itemCount }, (_, index) => (
+        {Array.from({ length: panelCount }, (_, index) => (
           <button
             className="horizontal-scroller__indicator"
             aria-current={index === activeIndex ? 'true' : undefined}
