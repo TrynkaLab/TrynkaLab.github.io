@@ -28,8 +28,8 @@ const software: Record<SoftwareSlug, SoftwarePackage> = {
     title: 'tglow-pipeline',
     description: 'High-content imaging workflows',
     repository: 'https://github.com/TrynkaLab/tglow-pipeline',
-    currentVersion: 'v0.2.0',
-    versions: ['v0.2.0', 'v0.0.1-beta'],
+    currentVersion: 'v0.2.1',
+    versions: ['v0.2.1', 'v0.2.0', 'v0.0.1-beta'],
   },
   'tglow-r': {
     title: 'tglow-r',
